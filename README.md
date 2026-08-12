@@ -79,6 +79,9 @@ refusing links that escape the configured root. It also remembers the launcher P
 Windows does not expose the current working directory for every process, so a process that hides
 its project path may need to be identified from the live listener screen.
 
+The common-port view also includes recognized development services such as Node, Vite, Python,
+Uvicorn, Django, Flask, Jupyter, and .NET when they listen on custom ports.
+
 ## How identification works
 
 Server Desk combines:

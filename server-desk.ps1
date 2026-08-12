@@ -627,6 +627,7 @@ function Get-ServiceLabel {
         [string]$ProcessName
     )
     $command = ([string]$CommandLine).ToLowerInvariant()
+    if ($command -match 'vite\s+preview') { return "Vite preview" }
     if ($command -match 'vite') { return "Vite dev server" }
     if ($command -match 'next') { return "Next.js dev server" }
     if ($command -match 'astro') { return "Astro dev server" }
@@ -660,6 +661,12 @@ function Get-ServiceLabel {
             return "Local listener"
         }
     }
+}
+
+function Test-CommonDevService {
+    param([string]$Service)
+    if ([string]::IsNullOrWhiteSpace($Service)) { return $false }
+    return $Service -match '(?i)\b(node|vite|python)\b|uvicorn|fastapi|django|flask|jupyter|next\.js|astro|webpack|bun|deno|\.net'
 }
 
 function Get-PathCandidates {
@@ -888,6 +895,7 @@ function Get-ListeningRows {
             $commandLine = [string]$metadata.CommandLine
             $executablePath = [string]$metadata.ExecutablePath
         }
+        $serviceLabel = Get-ServiceLabel -Port $port -CommandLine $commandLine -ProcessName $processName
         $pinKey = Get-PinKey -Port $port -ProcessName $processName -CommandLine $commandLine -ExecutablePath $executablePath
         [PSCustomObject]@{
             Key = "$port-$processId-$($connection.LocalAddress)"
@@ -898,12 +906,12 @@ function Get-ListeningRows {
             ProcessName = $processName
             CommandLine = $commandLine
             ExecutablePath = $executablePath
-            Service = Get-ServiceLabel -Port $port -CommandLine $commandLine -ProcessName $processName
+            Service = $serviceLabel
             Address = [string]$connection.LocalAddress
             AddressLabel = Get-AddressLabel ([string]$connection.LocalAddress)
             Project = Get-ProjectLabel -CommandLine $commandLine -ExecutablePath $executablePath
             Age = Get-ProcessAge -ProcessId $processId -Metadata $metadata
-            IsCommon = ($script:CommonPorts -contains $port)
+            IsCommon = (($script:CommonPorts -contains $port) -or (Test-CommonDevService -Service $serviceLabel))
             PinKey = $pinKey
             IsPinned = $script:PinnedKeys.ContainsKey($pinKey)
             CanControl = ($processId -gt 4 -and $processId -ne $script:PowerShellPid)

@@ -48,6 +48,29 @@ $sampleCommand = '"C:\Users\Public\Projects\My API\node_modules\vite\bin\vite.js
 $candidates = @(Get-PathCandidates -CommandLine $sampleCommand)
 Assert-Condition ($candidates -contains 'C:\Users\Public\Projects\My API\node_modules\vite\bin\vite.js') "Quoted paths with spaces are not detected."
 
+$serviceAst = $mainAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Test-CommonDevService"
+}, $true)
+Assert-Condition ($null -ne $serviceAst) "Test-CommonDevService was not found."
+. ([scriptblock]::Create($serviceAst.Extent.Text))
+$labelAst = $mainAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Get-ServiceLabel"
+}, $true)
+Assert-Condition ($null -ne $labelAst) "Get-ServiceLabel was not found."
+. ([scriptblock]::Create($labelAst.Extent.Text))
+$customNodeLabel = Get-ServiceLabel -Port 49152 -CommandLine "" -ProcessName "node.exe"
+$customViteLabel = Get-ServiceLabel -Port 49153 -CommandLine "node vite preview --host 127.0.0.1" -ProcessName "node.exe"
+$customPythonLabel = Get-ServiceLabel -Port 49154 -CommandLine "" -ProcessName "python.exe"
+Assert-Condition ($customNodeLabel -eq "Node service") "Node service label was not detected on a custom port."
+Assert-Condition ($customViteLabel -eq "Vite preview") "Vite preview label was not detected on a custom port."
+Assert-Condition ($customPythonLabel -eq "Python service") "Python service label was not detected on a custom port."
+foreach ($service in @($customNodeLabel, $customViteLabel, $customPythonLabel, "Uvicorn / FastAPI")) {
+    Assert-Condition (Test-CommonDevService -Service $service) ("Development service was not classified as common: " + $service)
+}
+Assert-Condition (-not (Test-CommonDevService -Service "Local listener")) "Generic local listeners were incorrectly classified as common."
+
 $identityAst = $mainAst.Find({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Assert-TargetIdentity"
