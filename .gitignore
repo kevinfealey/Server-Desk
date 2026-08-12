@@ -1,0 +1,5 @@
+.health-review/
+settings.json
+*.log
+Thumbs.db
+Desktop.ini
