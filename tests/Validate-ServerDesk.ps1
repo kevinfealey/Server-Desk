@@ -9,7 +9,8 @@ $requiredFiles = @(
     "Install-DesktopShortcut.ps1",
     "server-desk.ps1",
     "server-desk-inspector.ps1",
-    "server-desk-library.ps1"
+    "server-desk-library.ps1",
+    "server-desk-library-discovery.ps1"
 )
 
 function Assert-Condition {
@@ -25,7 +26,7 @@ foreach ($file in $requiredFiles) {
     Assert-Condition (Test-Path -LiteralPath $path -PathType Leaf) ("Missing required file: " + $file)
 }
 
-foreach ($file in @("server-desk.ps1", "server-desk-inspector.ps1", "server-desk-library.ps1", "Install-DesktopShortcut.ps1")) {
+foreach ($file in @("server-desk.ps1", "server-desk-inspector.ps1", "server-desk-library.ps1", "server-desk-library-discovery.ps1", "Install-DesktopShortcut.ps1")) {
     $path = Join-Path $repoRoot $file
     $tokens = $null
     $errors = $null
@@ -78,6 +79,10 @@ Assert-Condition ($inspectorLoad -match "LibraryPanel") "The main script does no
 $libraryLoad = Get-Content -LiteralPath (Join-Path $repoRoot "server-desk-library.ps1") -Raw
 Assert-Condition ($libraryLoad -match "Get-LibraryLaunchProfile") "The library helper does not define launch discovery."
 Assert-Condition ($libraryLoad -match "PortOverride") "The library helper does not define port overrides."
+Assert-Condition ($libraryLoad -match "server-desk-library-discovery\.ps1") "The base library helper does not load nested discovery."
+$discoveryLoad = Get-Content -LiteralPath (Join-Path $repoRoot "server-desk-library-discovery.ps1") -Raw
+Assert-Condition ($discoveryLoad -match "Get-LibraryProjectFolders") "The discovery helper does not define nested project scanning."
+Assert-Condition ($discoveryLoad -match "LibraryRoots") "The discovery helper does not persist configured roots."
 
 . (Join-Path $repoRoot "server-desk-library.ps1")
 $fixtureRoot = Join-Path $env:TEMP ("server-desk-library-validation-" + [guid]::NewGuid().ToString("N"))
@@ -97,6 +102,24 @@ try {
 } finally {
     if (Test-Path -LiteralPath $fixtureRoot) {
         Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
+    }
+}
+
+$nestedFixtureRoot = Join-Path $env:TEMP ("server-desk-library-nested-validation-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path (Join-Path $nestedFixtureRoot "nested") -Force | Out-Null
+try {
+    $nestedProject = Join-Path $nestedFixtureRoot "nested"
+    Set-Content -LiteralPath (Join-Path $nestedProject "package.json") -Value '{"scripts":{"dev":"vite"}}' -Encoding UTF8
+    $script:LibraryRoots = @($nestedFixtureRoot)
+    $script:LibraryExclusions = @()
+    $script:LibraryItems = @()
+    $nestedProjects = @(Get-LibraryProjectFolders -Root $nestedFixtureRoot -MaxDepth 2)
+    Assert-Condition (@($nestedProjects | Where-Object { $_.Folder -ieq $nestedProject }).Count -eq 1) "Nested project discovery failed."
+    Assert-Condition ((Sync-LibraryDiscovery) -gt 0) "Library synchronization did not add the nested project."
+    Assert-Condition (@($script:LibraryItems | Where-Object { $_.Folder -ieq $nestedProject }).Count -eq 1) "Synchronized nested project is missing."
+} finally {
+    if (Test-Path -LiteralPath $nestedFixtureRoot) {
+        Remove-Item -LiteralPath $nestedFixtureRoot -Recurse -Force
     }
 }
 

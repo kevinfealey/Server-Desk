@@ -6,7 +6,9 @@ service, collect telemetry, or send data to a remote service.
 Project library profiles are kept per user in %APPDATA%\Server Desk\library.json. Library
 commands run directly with Windows Start-Process from the configured folder. Server Desk does not
 evaluate the command as shell text, but a configured executable or script can still change files,
-start child processes, or bind a port. Add only folders and launch commands you trust.
+start child processes, or bind a port. Add only folders and launch commands you trust. Nested
+discovery reads project marker files below configured roots and refuses paths that resolve outside
+those roots.
 
 The **INFO** action sends bounded HTTP GET requests to `127.0.0.1` on the selected listener port.
 That is intentional local inspection. It may trigger application logging or other behavior in the

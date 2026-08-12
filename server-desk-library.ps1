@@ -122,81 +122,6 @@ function Get-LibraryLaunchProfile {
     }
 }
 
-function New-LibraryItem {
-    param([string]$Folder)
-    $resolved = (Resolve-Path -LiteralPath $Folder -ErrorAction Stop).Path.TrimEnd('\')
-    $profile = Get-LibraryLaunchProfile -Folder $resolved
-    $name = Split-Path -Path $resolved -Leaf
-    if ([string]::IsNullOrWhiteSpace($name)) { $name = $resolved }
-    return [PSCustomObject]@{
-        Id = [guid]::NewGuid().ToString("N")
-        Name = $name
-        Folder = $resolved
-        Command = $profile.Command
-        Arguments = $profile.Arguments
-        Detection = $profile.Detection
-        IconKind = $profile.IconKind
-        PortStyle = $profile.PortStyle
-        PortOverride = $null
-        LastRun = ""
-        LastPid = 0
-        LastPort = 0
-    }
-}
-
-function Load-Library {
-    $script:LibraryItems = @()
-    try {
-        if (-not (Test-Path -LiteralPath $script:LibraryPath -PathType Leaf)) { return }
-        $payload = Get-Content -LiteralPath $script:LibraryPath -Raw -ErrorAction Stop | ConvertFrom-Json
-        foreach ($entry in @($payload.Items)) {
-            if (-not $entry) { continue }
-            $portOverride = $null
-            if ($null -ne $entry.PortOverride -and -not [string]::IsNullOrWhiteSpace([string]$entry.PortOverride)) {
-                $parsedPort = 0
-                if ([int]::TryParse([string]$entry.PortOverride, [ref]$parsedPort) -and $parsedPort -ge 1 -and $parsedPort -le 65535) {
-                    $portOverride = $parsedPort
-                }
-            }
-            $lastPid = 0
-            if ($null -ne $entry.LastPid) { [int]::TryParse([string]$entry.LastPid, [ref]$lastPid) | Out-Null }
-            $lastPort = 0
-            if ($null -ne $entry.LastPort) { [int]::TryParse([string]$entry.LastPort, [ref]$lastPort) | Out-Null }
-            $folder = [string]$entry.Folder
-            if ([string]::IsNullOrWhiteSpace($folder)) { continue }
-            $script:LibraryItems += [PSCustomObject]@{
-                Id = if ($entry.Id) { [string]$entry.Id } else { [guid]::NewGuid().ToString("N") }
-                Name = if ($entry.Name) { [string]$entry.Name } else { Split-Path -Path $folder -Leaf }
-                Folder = $folder.TrimEnd('\')
-                Command = [string]$entry.Command
-                Arguments = [string]$entry.Arguments
-                Detection = [string]$entry.Detection
-                IconKind = if ($entry.IconKind) { [string]$entry.IconKind } else { "folder" }
-                PortStyle = if ($entry.PortStyle) { [string]$entry.PortStyle } else { "none" }
-                PortOverride = $portOverride
-                LastRun = [string]$entry.LastRun
-                LastPid = $lastPid
-                LastPort = $lastPort
-            }
-        }
-    } catch {
-        $script:LibraryItems = @()
-    }
-}
-
-function Save-Library {
-    try {
-        $directory = Split-Path -Path $script:LibraryPath -Parent
-        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
-            New-Item -ItemType Directory -Path $directory -Force | Out-Null
-        }
-        $payload = [PSCustomObject]@{ Items = @($script:LibraryItems) }
-        $payload | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:LibraryPath -Encoding UTF8
-    } catch {
-        Show-Toast -Message "Could not save the project library: $($_.Exception.Message)" -Error
-    }
-}
-
 function Get-LibraryCommandDisplay {
     param($Item)
     if ([string]::IsNullOrWhiteSpace([string]$Item.Command)) { return "No launch command detected" }
@@ -396,6 +321,11 @@ function New-LibraryCard {
     $folderLine.Margin = New-Object System.Windows.Thickness -ArgumentList 0, 5, 0, 0
     $folderLine.ToolTip = $Item.Folder
     $details.Children.Add($folderLine) | Out-Null
+    $scopeLine = New-TextBlock -Text (Get-LibraryScopeText -Item $Item) -FontSize 8 -Brush "SignalDim" -FontFamily "Consolas"
+    $scopeLine.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
+    $scopeLine.Margin = New-Object System.Windows.Thickness -ArgumentList 0, 4, 0, 0
+    $scopeLine.ToolTip = Get-LibraryScopeText -Item $Item
+    $details.Children.Add($scopeLine) | Out-Null
     $commandLine = New-TextBlock -Text (Get-LibraryCommandDisplay -Item $Item) -FontSize 8 -Brush "Subtle" -FontFamily "Consolas"
     $commandLine.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
     $commandLine.Margin = New-Object System.Windows.Thickness -ArgumentList 0, 4, 0, 0
@@ -488,31 +418,6 @@ function Update-LibraryView {
     }
 }
 
-function Add-LibraryFolder {
-    try {
-        $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-        $dialog.Description = "Choose a local workspace or project folder to add to Server Desk."
-        $dialog.ShowNewFolderButton = $true
-        if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
-        $folder = (Resolve-Path -LiteralPath $dialog.SelectedPath -ErrorAction Stop).Path.TrimEnd('\')
-        if (@($script:LibraryItems | Where-Object { $_.Folder -ieq $folder }).Count -gt 0) {
-            Show-Toast -Message "That folder is already in the library."
-            return
-        }
-        $item = New-LibraryItem -Folder $folder
-        $script:LibraryItems += $item
-        Save-Library
-        Update-LibraryView
-        if ([string]::IsNullOrWhiteSpace($item.Command)) {
-            Show-Toast -Message "Added $($item.Name). Choose EDIT to add its launch command."
-        } else {
-            Show-Toast -Message "Added $($item.Name) using $($item.Detection)."
-        }
-    } catch {
-        Show-Toast -Message "Could not add the folder: $($_.Exception.Message)" -Error
-    }
-}
-
 function Open-LibraryFolder {
     param($Item)
     try {
@@ -521,15 +426,6 @@ function Open-LibraryFolder {
     } catch {
         Show-Toast -Message "Could not open the folder: $($_.Exception.Message)" -Error
     }
-}
-
-function Remove-LibraryItem {
-    param($Item)
-    if (-not (Confirm-Action -Message "Remove $($Item.Name) from the project library? This does not delete the folder." -Title "Remove library item")) { return }
-    $script:LibraryItems = @($script:LibraryItems | Where-Object { $_.Id -ne $Item.Id })
-    Save-Library
-    Update-LibraryView
-    Show-Toast -Message "Removed $($Item.Name) from the library."
 }
 
 function Start-LibraryItem {
@@ -746,6 +642,7 @@ function Edit-LibraryItem {
         $Item.Name = $nameValue
         $Item.Command = ([string]$commandBox.Text).Trim()
         $Item.Arguments = [string]$argumentsBox.Text
+        $Item.AutoDiscovered = $false
         $Item.PortOverride = if ($portValue) { $parsedPort } else { $null }
         Save-Library
         $window.Close()
@@ -753,4 +650,9 @@ function Edit-LibraryItem {
         Show-Toast -Message "Saved $($Item.Name)."
     })
     [void]$window.ShowDialog()
+}
+
+$libraryDiscoveryScriptPath = Join-Path $PSScriptRoot "server-desk-library-discovery.ps1"
+if (Test-Path -LiteralPath $libraryDiscoveryScriptPath -PathType Leaf) {
+    . $libraryDiscoveryScriptPath
 }

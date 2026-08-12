@@ -55,7 +55,12 @@ non-HTTP service or a service that rejects those routes will report no useful HT
 ## Project library
 
 Open 'PROJECT LIBRARY' and choose 'ADD FOLDER' to add one or more project or workspace folders.
-Server Desk creates one card per folder and discovers common launch profiles in this order:
+Each selected folder becomes a configured root. Server Desk scans that root and its child folders,
+then creates one card for each runnable project it finds. Choose 'REFRESH' to rescan existing roots.
+Discovered cards show the root path and relative project path so nested Codex workspaces stay easy to
+recognize.
+
+Server Desk discovers common launch profiles in this order:
 
 - 'package.json' scripts named 'dev', 'start', 'serve', 'preview', or 'develop'.
 - 'dev.ps1', 'start.ps1', or 'run.ps1'.
@@ -69,9 +74,10 @@ needs the selected port in a specific position. Built-in profiles inject the ove
 Node, Django, Python, and .NET commands.
 
 Library status is best effort. Server Desk matches live listeners using process identity and
-command-line paths, and also remembers the launcher PID and last run time. Windows does not expose
-the current working directory for every process, so a process that hides its project path may need
-to be identified from the live listener screen.
+command-line paths inside the discovered project folder. It follows OneDrive workspace folders while
+refusing links that escape the configured root. It also remembers the launcher PID and last run time.
+Windows does not expose the current working directory for every process, so a process that hides
+its project path may need to be identified from the live listener screen.
 
 ## How identification works
 
@@ -92,6 +98,7 @@ Process metadata may be incomplete when Windows denies access to a protected or 
 | 'server-desk.ps1' | Main WPF interface, socket discovery, process controls, pin persistence, and refresh loop. |
 | 'server-desk-inspector.ps1' | INFO view and bounded localhost HTTP probes, loaded by the main script. |
 | 'server-desk-library.ps1' | Workspace discovery, launch profiles, project cards, and port override behavior. |
+| 'server-desk-library-discovery.ps1' | Nested workspace scanning, root persistence, and discovered-item matching. |
 | 'Server Desk.vbs' | Hidden-console launcher. |
 | 'Install-DesktopShortcut.ps1' | Creates a desktop shortcut for the current package location. |
 | 'tests/Validate-ServerDesk.ps1' | Dependency-free parser and package-shape validation. |

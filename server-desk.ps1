@@ -1110,7 +1110,7 @@ function Update-LibraryHero {
     }
     $script:Controls.HeroEyebrow.Text = "PROJECT LIBRARY  /  LOCAL WORKSPACES"
     $script:Controls.HeroTitle.Text = "Run what you build."
-    $script:Controls.HeroDescription.Text = "Keep Codex workspaces one click away. Each card remembers its folder, launch command, last run, and port override."
+    $script:Controls.HeroDescription.Text = "Keep Codex workspaces one click away. Each configured root is scanned for runnable child projects, with live status, last run, and port override on every card."
     $script:Controls.HeroCountLabel.Text = "LIBRARY ITEMS"
     $script:Controls.HeroPortCount.Text = "{0:D2}" -f $itemCount
     $script:Controls.ListeningLabel.Text = "LIBRARY ITEMS"
@@ -1122,7 +1122,7 @@ function Update-LibraryHero {
     $script:Controls.SweepLabel.Text = "LAST BATCH"
     $script:Controls.SweepValue.Text = if ($script:LibraryLastBatch) { $script:LibraryLastBatch.ToString("HH:mm:ss") } else { "-" }
     $script:Controls.TopbarState.Text = "LIBRARY / LOCAL ONLY"
-    $script:Controls.FooterSummary.Text = "$itemCount library items  /  $runningCount running  /  local machine"
+    $script:Controls.FooterSummary.Text = "$itemCount library items  /  $(@($script:LibraryRoots).Count) roots  /  $runningCount running"
 }
 
 function Update-LiveHero {
@@ -1462,7 +1462,7 @@ $script:Controls.MaximizeButton.Add_Click({
 if ($script:Controls.LibraryNavIcon) { $script:Controls.LibraryNavIcon.Text = [string][char]0xE8B7 }
 $script:Controls.LibraryAddFolderButton.Add_Click({ Add-LibraryFolder })
 $script:Controls.LibraryRunAllButton.Add_Click({ Run-AllLibraryItems })
-$script:Controls.LibraryRefreshButton.Add_Click({ Update-Data })
+$script:Controls.LibraryRefreshButton.Add_Click({ Refresh-LibraryDiscovery })
 $script:Controls.LibraryEmptyAddButton.Add_Click({ Add-LibraryFolder })
 $script:Controls.RefreshButton.Add_Click({ Update-Data })
 $script:Controls.EmptyRefreshButton.Add_Click({ Update-Data })
